@@ -1,0 +1,50 @@
+name: Skill CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate SKILL.md exists
+        run: |
+          if [ ! -f SKILL.md ]; then
+            echo "ERROR: SKILL.md not found"
+            exit 1
+          fi
+
+      - name: Validate SKILL.md frontmatter
+        run: |
+          if ! head -1 SKILL.md | grep -q '^---$'; then
+            echo "ERROR: SKILL.md must start with YAML frontmatter (---)"
+            exit 1
+          fi
+          # Extract frontmatter
+          FRONTMATTER=$(sed -n '1,/^---$/p' SKILL.md | tail -n +2 | head -n -1)
+          # Check required fields
+          if ! echo "$FRONTMATTER" | grep -q '^name:'; then
+            echo "ERROR: SKILL.md must have 'name' field in frontmatter"
+            exit 1
+          fi
+          if ! echo "$FRONTMATTER" | grep -q '^description:'; then
+            echo "ERROR: SKILL.md must have 'description' field in frontmatter"
+            exit 1
+          fi
+          echo "SKILL.md frontmatter is valid"
+
+      - name: Check repo topic
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO="${{ github.repository }}"
+          TOPICS=$(gh repo view "$REPO" --json repositoryTopics -q '.repositoryTopics[].name' 2>/dev/null || true)
+          if ! echo "$TOPICS" | grep -q 'claude-code-skill'; then
+            echo "::warning::Repository is missing 'claude-code-skill' topic. Add it with: gh repo edit $REPO --add-topic claude-code-skill"
+          else
+            echo "Topic 'claude-code-skill' is set"
+          fi
